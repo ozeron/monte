@@ -636,7 +636,8 @@ fn simulator_configs(
             simulator
                 .level_cancel_ahead_exponent
                 .unwrap_or(DEFAULT_LEVEL_CANCEL_AHEAD_EXPONENT),
-        );
+        )
+        .with_level_book_cross_fills(simulator.level_book_cross_fills.unwrap_or(true));
         // `new` refuses a response latency on receive time, with its reason.
         let config = OrderBookExchangeSimulatorConfig {
             clock: simulator.clock.into(),

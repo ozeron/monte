@@ -29,6 +29,10 @@ class SimulatorConfig:
     # On a level venue, the share of a level's cancel that was ahead of an
     # order is (ahead / level) ** exponent; None keeps the simulator's 2.
     level_cancel_ahead_exponent: float | None = None
+    #: ``False``: a book message showing the other side at or through a resting
+    #: order of ours does not fill it (see ``level_book_cross_fills`` in
+    #: docs/concepts/execution-and-simulator-semantics.md). Trades still fill.
+    level_book_cross_fills: bool | None = None
     # "receive" matches on the recorder's receive time, as the strategy runs.
     # "venue" matches on the venue's own time on each update: request
     # latencies then run to the venue stamping the request, and each response
@@ -52,6 +56,8 @@ class SimulatorConfig:
             payload["modify_latency_to_md_ms"] = self.modify_latency_to_md_ms
         if self.level_cancel_ahead_exponent is not None:
             payload["level_cancel_ahead_exponent"] = self.level_cancel_ahead_exponent
+        if self.level_book_cross_fills is not None:
+            payload["level_book_cross_fills"] = self.level_book_cross_fills
         if self.clock != "receive":
             payload["clock"] = self.clock
         if self.response_latency_ms:

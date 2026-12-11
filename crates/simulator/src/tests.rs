@@ -2209,6 +2209,22 @@ fn a_book_cross_fills_the_best_order_from_the_level_nearest_it() {
     );
 }
 
+#[test]
+fn a_book_cross_fills_nothing_with_book_cross_fills_off() {
+    let mut simulator = OrderBookExchangeSimulator::new(
+        HELLOTRADE,
+        OrderBookExchangeSimulatorConfig::new(0, 0).with_level_book_cross_fills(false),
+    );
+    hellotrade_image(&mut simulator, 1, &[(99.0, 5.0)], &[(101.0, 1.0)]);
+    simulator
+        .submit_order(2, GenericOrder::new("bid", Side::Buy, 100.0, 1.0))
+        .unwrap();
+    simulator.advance_to(2);
+    simulator.poll_events();
+    hellotrade_image(&mut simulator, 3, &[(99.0, 5.0)], &[(99.5, 1.0)]);
+    assert!(filled_quantities(&simulator.poll_events()).is_empty());
+}
+
 /// A venue that sends changes fills the same way: an ask change through a
 /// bid of ours removes the stale real bids and fills ours.
 #[test]

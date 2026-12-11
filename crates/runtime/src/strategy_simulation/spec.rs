@@ -463,6 +463,9 @@ pub(crate) struct SimulatorSpec {
     /// See `OrderBookExchangeSimulatorConfig::level_cancel_ahead_exponent`.
     #[serde(default)]
     pub(crate) level_cancel_ahead_exponent: Option<f64>,
+    /// See `OrderBookExchangeSimulatorConfig::level_book_cross_fills`.
+    #[serde(default)]
+    pub(crate) level_book_cross_fills: Option<bool>,
     /// `"receive"` (the default) or `"venue"`; see
     /// `monte_simulator::SimulatorClock`.
     #[serde(default)]

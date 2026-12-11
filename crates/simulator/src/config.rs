@@ -87,6 +87,12 @@ pub struct OrderBookExchangeSimulatorConfig {
     /// cancels evenly through the queue; above 1 puts them toward the back.
     /// See `docs/concepts/simulator-fill-model/level-venues.md`.
     pub level_cancel_ahead_exponent: f64,
+    /// On a level venue, whether a book message showing the other side at or
+    /// through a resting order of ours fills it (default `true`). `false` reads
+    /// such a message as the order already gone: on a venue whose makers are
+    /// post-only, the venue refuses a maker order that would meet ours, so the
+    /// book shows one there only once ours has left. Trades still fill.
+    pub level_book_cross_fills: bool,
     /// The fees each fill pays.
     pub fees: FeeBps,
     pub clock: SimulatorClock,
@@ -165,6 +171,7 @@ impl OrderBookExchangeSimulatorConfig {
             modify_latency_to_md_ms: cancel_latency_to_md_ms,
             fill_delta_vs_md_ms: 0,
             level_cancel_ahead_exponent: DEFAULT_LEVEL_CANCEL_AHEAD_EXPONENT,
+            level_book_cross_fills: true,
             fees: FeeBps::ZERO,
             clock: SimulatorClock::Receive,
             response_latency_ms: 0,
@@ -187,6 +194,11 @@ impl OrderBookExchangeSimulatorConfig {
 
     pub fn with_level_cancel_ahead_exponent(mut self, exponent: f64) -> Self {
         self.level_cancel_ahead_exponent = exponent;
+        self
+    }
+
+    pub fn with_level_book_cross_fills(mut self, enabled: bool) -> Self {
+        self.level_book_cross_fills = enabled;
         self
     }
 

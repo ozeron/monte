@@ -105,7 +105,7 @@ impl OrderBookExchangeSimulator {
     /// venue would have refused once it met ours. One we were not trying to
     /// move would have rested there to meet it, and fills.
     fn fill_level_crosses(&mut self, timestamp: Timestamp) {
-        if self.level_book.crosses_itself() {
+        if !self.config.level_book_cross_fills || self.level_book.crosses_itself() {
             return;
         }
         let spare_canceling = self.level_book.feed().crossing_spares_canceling;
