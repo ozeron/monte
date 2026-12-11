@@ -2,10 +2,12 @@ mod aggressor;
 mod helpers;
 mod order_rules;
 mod quoter;
+mod replay;
 
 pub use aggressor::Aggressor;
 pub use order_rules::OrderSizeRules;
 pub use quoter::{Quoter, QuoterPriceChangeMode};
+pub use replay::{ReplayOrders, ReplayRow};
 
 use monte_core::{ActorId, BookEvent, InstrumentId, InternalOrderId, Side, Timestamp};
 use monte_signals::SignalSnapshot;

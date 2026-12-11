@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, NamedTuple, Sequence
 
 from monte.market_data.venue_names import canonical_instrument_id
-from monte.signals import Signal
+from monte.signals import Now, Signal
 
 from .projectors import GlobalPositionProjector
 from monte._hashing import canonical_json_digest
@@ -458,4 +458,49 @@ class Aggressor(Actor):
             payload["global_iterations_max_with_inflights"] = (
                 self.global_iterations_max_with_inflights
             )
+        return payload
+
+
+@dataclass(frozen=True)
+class ReplayOrders(Actor):
+    """Rests a recorded list of limit orders at their recorded times, for
+    research: run a recorded order stream through the simulator and compare
+    its simulated fills with the real ones.
+
+    `orders_path` is a CSV with the header `on_ns,off_ns,side,price,quantity`
+    (`side` `BUY` or `SELL`, times in the market-data receive clock, `off_ns`
+    empty for never). Each row is submitted once, at the first event at or
+    after `on_ns`, and canceled at the first event at or after `off_ns`;
+    position limits and skew do not apply. The valuation is `Now`, which the
+    Actor reads as its clock. `quantity` only has to be a size the venue
+    takes; each row sends its own."""
+
+    orders_path: str
+    post_only: bool
+
+    def __init__(
+        self,
+        instrument: str,
+        orders_path: str,
+        quantity: int | float,
+        post_only: bool = False,
+    ) -> None:
+        self._set_common(
+            type="ReplayOrders",
+            valuation=Now(),
+            instrument=instrument,
+            quantity=quantity,
+            iterations_max=1_000_000_000,
+            baseline_edge_bps=0,
+            prop_skew_entry=0,
+            prop_skew_exit=0,
+            global_params=_NO_GLOBAL,
+        )
+        object.__setattr__(self, "orders_path", str(orders_path))
+        object.__setattr__(self, "post_only", post_only)
+
+    def _params_for_hash(self) -> JsonObject:
+        payload = super()._params_for_hash()
+        payload["orders_path"] = self.orders_path
+        payload["post_only"] = self.post_only
         return payload

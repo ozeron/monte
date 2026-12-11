@@ -1,6 +1,6 @@
 """Strategy and signal specification builders."""
 
-from .actors import Actor, Aggressor, Quoter
+from .actors import Actor, Aggressor, Quoter, ReplayOrders
 from .projectors import GlobalPositionProjector, LinearProjector
 from .simulation import (
     SIMULATION_CSVS,
@@ -20,6 +20,7 @@ __all__ = [
     "SUMMARY_JSON",
     "Actor",
     "Aggressor",
+    "ReplayOrders",
     "GlobalPositionProjector",
     "LinearProjector",
     "Quoter",

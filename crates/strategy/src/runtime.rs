@@ -1051,6 +1051,18 @@ fn build_actor_slot(
             )
         }
         ActorConfig::Aggressor(_) => Box::new(monte_actors::Aggressor::new(params)),
+        ActorConfig::ReplayOrders(replay) => Box::new(
+            monte_actors::ReplayOrders::from_csv(
+                params,
+                std::path::Path::new(&replay.orders_path),
+                replay.post_only,
+            )
+            .map_err(|message| StrategyBuildError::InvalidField {
+                owner: owner.clone(),
+                field: "orders_path",
+                message,
+            })?,
+        ),
     };
 
     let mut slot = ActorSlot::new(actor, valuation, instrument, tick_size)

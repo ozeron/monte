@@ -12,6 +12,7 @@ use serde_json::Value;
 pub enum ActorConfig {
     Quoter(QuoterConfig),
     Aggressor(AggressorConfig),
+    ReplayOrders(ReplayOrdersConfig),
 }
 
 /// Reads `type`, then the rest as that type's config. Not serde's
@@ -23,7 +24,7 @@ impl<'de> Deserialize<'de> for ActorConfig {
     where
         D: Deserializer<'de>,
     {
-        const TYPES: &[&str] = &["Quoter", "Aggressor"];
+        const TYPES: &[&str] = &["Quoter", "Aggressor", "ReplayOrders"];
         let mut value = Value::deserialize(deserializer)?;
         let object = value
             .as_object_mut()
@@ -34,6 +35,9 @@ impl<'de> Deserialize<'de> for ActorConfig {
         let config = match actor_type.as_str() {
             Some("Quoter") => QuoterConfig::deserialize(value).map(Self::Quoter),
             Some("Aggressor") => AggressorConfig::deserialize(value).map(Self::Aggressor),
+            Some("ReplayOrders") => {
+                ReplayOrdersConfig::deserialize(value).map(Self::ReplayOrders)
+            }
             Some(other) => return Err(de::Error::unknown_variant(other, TYPES)),
             None => return Err(de::Error::custom("type must be a string")),
         };
@@ -222,6 +226,18 @@ actor_config! {
     AggressorConfig {}
 }
 
+actor_config! {
+    /// Rests a recorded list of limit orders at their recorded times (research:
+    /// compare a recorded order stream's simulated fills with its real ones).
+    /// Its valuation must be `Now`; it takes no part in pricing.
+    ReplayOrdersConfig {
+        /// CSV with the header `on_ns,off_ns,side,price,quantity`.
+        pub orders_path: String,
+        #[serde(default)]
+        pub post_only: bool,
+    }
+}
+
 fn one_level() -> u64 {
     1
 }
@@ -231,6 +247,7 @@ impl ActorConfig {
         match self {
             Self::Quoter(config) => config.fields(),
             Self::Aggressor(config) => config.fields(),
+            Self::ReplayOrders(config) => config.fields(),
         }
     }
 
@@ -250,13 +267,14 @@ impl ActorConfig {
         match self {
             Self::Quoter(_) => "Quoter",
             Self::Aggressor(_) => "Aggressor",
+            Self::ReplayOrders(_) => "ReplayOrders",
         }
     }
 
     pub fn as_quoter(&self) -> Option<&QuoterConfig> {
         match self {
             Self::Quoter(config) => Some(config),
-            Self::Aggressor(_) => None,
+            Self::Aggressor(_) | Self::ReplayOrders(_) => None,
         }
     }
 }

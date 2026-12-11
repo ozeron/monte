@@ -912,7 +912,7 @@ fn rejects_wrongly_typed_and_unknown_type_actors() {
         (
             "\"type\": \"Aggressor\"",
             "\"type\": \"Aggresor\"",
-            "actors[1] (Aggressor:a1): unknown variant `Aggresor`, expected `Quoter` or `Aggressor`",
+            "actors[1] (Aggressor:a1): unknown variant `Aggresor`, expected one of `Quoter`, `Aggressor`, `ReplayOrders`",
         ),
         (
             "\"type\": \"Aggressor\",",
