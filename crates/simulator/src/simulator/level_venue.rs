@@ -30,9 +30,20 @@ impl OrderBookExchangeSimulator {
         (self.config.fees.taker_bps() / 10_000.0).clamp(0.0, 0.9999)
     }
 
+    fn capture_queue_before(&mut self) {
+        self.fill_audit_queue_before = self.live_orders.iter().filter_map(|(id, order)| {
+            order.level_queue.map(|q| (id.clone(), match q {
+                LevelQueuePosition::InView { ahead, .. } => ahead,
+                LevelQueuePosition::OutOfView => -1.0,
+            }))
+        }).collect();
+    }
+
     /// A level venue's book image: each order of ours updates its place in
     /// its own level's queue. Levels without one are not looked at.
     pub(super) fn apply_level_image(&mut self, snapshot: &BookSnapshot) {
+        self.fill_audit_context = "book".to_owned();
+        self.capture_queue_before();
         if matches!(self.queue_model, QueueModel::Clmm) {
             let fee = self.clmm_fee_rate();
             let mut degrossed = snapshot.clone();
@@ -48,11 +59,14 @@ impl OrderBookExchangeSimulator {
         }
         self.update_level_queues(snapshot.timestamp);
         self.fill_level_crosses(snapshot.timestamp);
+        self.fill_audit_queue_before.clear();
     }
 
     /// A message from a level venue that sends changes to the levels that
     /// moved rather than images.
     pub(super) fn apply_level_changes(&mut self, timestamp: Timestamp, changes: &[BookUpdate]) {
+        self.fill_audit_context = "book".to_owned();
+        self.capture_queue_before();
         if matches!(self.queue_model, QueueModel::Clmm) {
             let fee = self.clmm_fee_rate();
             let degrossed: Vec<BookUpdate> = changes
@@ -69,6 +83,7 @@ impl OrderBookExchangeSimulator {
         }
         self.update_level_queues(timestamp);
         self.fill_level_crosses(timestamp);
+        self.fill_audit_queue_before.clear();
     }
 
     /// Each order of ours reads its level as the book now shows it. A level
@@ -185,6 +200,9 @@ impl OrderBookExchangeSimulator {
         if !(price > 0.0 && quantity > 0.0) {
             return;
         }
+        // Save the pre-print queue, before either through-level clearing or
+        // at-price advancement. Never report the already-debited queue as "before".
+        self.capture_queue_before();
         let crossed = self
             .orders_traded_through(resting_side, price)
             .into_iter()
@@ -259,6 +277,7 @@ impl OrderBookExchangeSimulator {
         }
         self.level_book
             .apply_trade(timestamp, resting_side, price, quantity - shown);
+        self.fill_audit_queue_before.clear();
     }
 
     /// Walk the pre-fee CLMM tick levels for an IOC swap. The Aggressor's

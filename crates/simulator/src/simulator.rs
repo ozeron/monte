@@ -191,6 +191,7 @@ pub struct OrderBookExchangeSimulator {
     submitted_order_count: usize,
     fill_count: usize,
     fill_audit_context: String,
+    fill_audit_queue_before: BTreeMap<InternalOrderId, f64>,
     order_log: Vec<SimulatedOrderLogRecord>,
     fill_log: Vec<SimulatedFillLogRecord>,
 }
@@ -247,6 +248,7 @@ impl OrderBookExchangeSimulator {
             submitted_order_count: 0,
             fill_count: 0,
             fill_audit_context: "direct".to_owned(),
+            fill_audit_queue_before: BTreeMap::new(),
             order_log: Vec::new(),
             fill_log: Vec::new(),
         }
@@ -1116,10 +1118,12 @@ impl OrderBookExchangeSimulator {
         if quantity <= QTY_EPSILON {
             return 0.0;
         }
-        let queue_before = self.live_orders.get(local_order_id).and_then(|o| o.level_queue).map(|q| match q {
-            LevelQueuePosition::InView { ahead, .. } => ahead,
-            LevelQueuePosition::OutOfView => -1.0,
-        }).unwrap_or(-1.0);
+        let queue_before = self.fill_audit_queue_before.get(local_order_id).copied()
+            .unwrap_or_else(|| self.live_orders.get(local_order_id).and_then(|o| o.level_queue)
+                .map(|q| match q {
+                    LevelQueuePosition::InView { ahead, .. } => ahead,
+                    LevelQueuePosition::OutOfView => -1.0,
+                }).unwrap_or(-1.0));
         let Some((fill_quantity, side, remaining_size, fully_filled, accepted_timestamp)) = ({
             let Some(order) = self.live_orders.get_mut(local_order_id) else {
                 return 0.0;

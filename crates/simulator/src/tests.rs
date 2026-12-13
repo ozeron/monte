@@ -3282,3 +3282,21 @@ fn print_only_does_not_advance_the_queue_on_cancellation() {
     level_changes(&mut simulator, 3 * MS, &[(Side::Buy, 100.0, 1.0)]);
     assert_eq!(ahead(&simulator, "bid"), Some(5.0));
 }
+
+
+#[test]
+fn print_queue_audit_keeps_depth_before_advancing() {
+    for price in [100.0, 99.0] {
+        let mut simulator = hellotrade_simulator();
+        hellotrade_image(&mut simulator, 1, &[(100.0, 5.0)], &[(101.0, 1.0)]);
+        simulator.submit_order(2, GenericOrder::new("bid", Side::Buy, 100.0, 1.0)).unwrap();
+        simulator.advance_to(2);
+        simulator.poll_events();
+        hellotrade_trade(&mut simulator, 3, Side::Sell, price, 10.0);
+        assert_eq!(filled_quantities(&simulator.poll_events()), vec![("bid".to_owned(), 1.0)]);
+        if std::env::var_os("MONTE_FILL_AUDIT").is_some() {
+            assert!(simulator.fill_log()[0].fill_id.contains("|queue_before=5|"),
+                "pre-print queue lost: {}", simulator.fill_log()[0].fill_id);
+        }
+    }
+}
