@@ -508,8 +508,9 @@ impl MarketRuntime {
                     changes: changes.clone(),
                 },
                 LevelPayload::Trade {
-                    side, price, size, ..
+                    side, price, size, trade_id, ..
                 } => LevelEventKind::Trade {
+                    trade_id: Some(trade_id.clone()),
                     side: TRADE_SIDE.aggressor_side(*side),
                     price: *price,
                     size: *size,

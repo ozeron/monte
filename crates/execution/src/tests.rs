@@ -52,6 +52,7 @@ fn submit_limit_creates_pending_order_and_venue_request() {
     let requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -270,6 +271,7 @@ fn cancel_and_submit_does_not_name_a_parent() {
                     side: Side::Buy,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -409,6 +411,7 @@ fn live_bid_on(instrument: &str) -> OrderManager {
 
 fn submit_bid_on(instrument: &str) -> OrderIntent {
     OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: ActorId::from("Quoter:q1"),
         instrument: InstrumentId::from(instrument),
         side: Side::Buy,
@@ -637,6 +640,7 @@ fn modify_waits_for_the_venue_order_id_the_cancel_needs() {
     let requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -742,6 +746,7 @@ fn default_internal_order_id_cancel_policy_can_cancel_before_submit_acceptance()
     let submit_requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -817,6 +822,7 @@ fn venue_order_id_cancel_policy_waits_for_submit_acceptance() {
     let submit_requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -889,6 +895,7 @@ fn pending_cancel_remains_cancelable_after_partial_fill() {
     let submit_requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -962,6 +969,7 @@ fn a_fill_after_the_cancel_is_acknowledged_still_counts() {
     let internal_order_id = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -1064,6 +1072,7 @@ fn submit_rejection_after_pending_submit_cancel_marks_order_rejected() {
     let submit_requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -1115,6 +1124,7 @@ fn late_cancel_responses_after_full_fill_are_idempotent() {
         let submit_requests = manager
             .apply_intents(
                 [OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -1623,6 +1633,7 @@ fn cancel_all_for_actor_only_cancels_matching_open_resting_orders() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -1631,6 +1642,7 @@ fn cancel_all_for_actor_only_cancels_matching_open_resting_orders() {
                     post_only: false,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -1639,6 +1651,7 @@ fn cancel_all_for_actor_only_cancels_matching_open_resting_orders() {
                     post_only: false,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q2"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -1900,6 +1913,7 @@ fn terminal_gtc_orders_are_removed_from_resting_lookups() {
     manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -1936,6 +1950,7 @@ fn manager_with_live_bid_of(quantity: f64) -> OrderManager {
     let requests = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -2031,6 +2046,7 @@ fn rejected_and_expired_orders_are_pruned_after_their_retention() {
     rejected
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU.MONUSDC"),
                 side: Side::Buy,
@@ -2215,6 +2231,7 @@ fn apply_intents_rolls_back_earlier_mutations_when_later_intent_fails() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -2223,6 +2240,7 @@ fn apply_intents_rolls_back_earlier_mutations_when_later_intent_fails() {
                     post_only: true,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -2261,6 +2279,7 @@ fn apply_intents_rolls_back_earlier_mutations_when_later_intent_fails() {
                     side: Side::Sell,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -2276,6 +2295,7 @@ fn apply_intents_rolls_back_earlier_mutations_when_later_intent_fails() {
                     quantity: 2.0,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -2316,6 +2336,7 @@ fn apply_intents_rolls_back_replace_when_later_intent_fails() {
     let initial = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -2347,6 +2368,7 @@ fn apply_intents_rolls_back_replace_when_later_intent_fails() {
                     quantity: 5.0,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -2382,6 +2404,7 @@ fn revert_unsent_requests_unwinds_submit_cancel_and_replace() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -2390,6 +2413,7 @@ fn revert_unsent_requests_unwinds_submit_cancel_and_replace() {
                     post_only: true,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -2469,6 +2493,7 @@ fn revert_unsent_requests_unwinds_submit_cancel_and_replace() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -2523,6 +2548,7 @@ fn rolled_back_and_reverted_orders_are_not_treated_as_pruned() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -2531,6 +2557,7 @@ fn rolled_back_and_reverted_orders_are_not_treated_as_pruned() {
                     post_only: true,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -2570,6 +2597,7 @@ fn rolled_back_and_reverted_orders_are_not_treated_as_pruned() {
     let sent = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -2611,6 +2639,7 @@ fn revert_unsent_replace_does_not_revert_parent_if_child_already_advanced() {
     let initial = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -2687,7 +2716,10 @@ fn passive_fill_worse_than_limit_is_rejected_for_open_canceled_and_expired_order
             })
             .unwrap_err();
         assert!(
-            matches!(error, OrderManagerError::InvalidOrder { field: "price", .. }),
+            matches!(
+                error,
+                OrderManagerError::InvalidOrder { field: "price", .. }
+            ),
             "expected price error for {bad_price}, got {error:?}"
         );
     }
@@ -2944,4 +2976,3 @@ fn aggressive_fill_allows_price_improvement_and_fee_inclusive_ioc_but_rejects_wo
     assert_eq!(manager.live_order(&buy).unwrap().filled_quantity, 3.0);
     assert_eq!(manager.live_order(&sell).unwrap().filled_quantity, 2.0);
 }
-

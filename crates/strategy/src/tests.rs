@@ -288,8 +288,8 @@ fn runtime_allows_only_cancels_when_stopped_or_paused() {
 fn runtime_price_collar_blocks_out_of_band_orders_and_cancels_modifies() {
     let instrument = InstrumentId::from("KURU2.MONUSDC");
     let state = flat_state(DrawdownParams::new(500.0, 1500.0));
-    let runtime = StrategyRuntime::new(state)
-        .with_max_order_price_deviation_bps(instrument.clone(), 500.0);
+    let runtime =
+        StrategyRuntime::new(state).with_max_order_price_deviation_bps(instrument.clone(), 500.0);
     // Symmetric book: microprice = 100.0; 500 bps band is [95.0, 105.0].
     let book = BookEvent::new(
         instrument.clone(),
@@ -298,6 +298,7 @@ fn runtime_price_collar_blocks_out_of_band_orders_and_cancels_modifies() {
     );
 
     let submit_limit = |side, price| OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: ActorId::from("Quoter:q1"),
         instrument: instrument.clone(),
         side,
@@ -488,13 +489,16 @@ fn runtime_price_collar_excludes_own_resting_orders_from_book_reference() {
     // Excluding our own ask at 50.0 and partial PendingCancel bid at 99.0 leaves
     // external BBO 99 (qty 10) / 101 (qty 10) -> microprice 100.0.
     assert_close(
-        runtime.reference_price_for_book(&instrument, &book).unwrap(),
+        runtime
+            .reference_price_for_book(&instrument, &book)
+            .unwrap(),
         100.0,
     );
     // A sell at 52.0 is blocked against the external 100.0 reference (4800 bps > 500 bps).
     assert_eq!(
         runtime.gate_intent(
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: instrument.clone(),
                 side: Side::Sell,
@@ -526,10 +530,14 @@ fn runtime_price_collar_excludes_own_resting_orders_from_book_reference() {
         vec![BookLevel::new(99.0, 5.0)],
         vec![BookLevel::new(50.0, 10.0)],
     );
-    assert_eq!(runtime.reference_price_for_book(&instrument, &all_ours), None);
+    assert_eq!(
+        runtime.reference_price_for_book(&instrument, &all_ours),
+        None
+    );
     assert_eq!(
         runtime.gate_intent(
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -548,6 +556,7 @@ fn runtime_price_collar_excludes_own_resting_orders_from_book_reference() {
     let submit_reqs = order_manager
         .apply_intents(
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -1202,6 +1211,7 @@ fn runtime_short_limit_counts_a_sell_until_its_cancel_is_confirmed() {
                         side: Side::Sell,
                     },
                     OrderIntent::SubmitLimit {
+                        leg_id: None,
                         actor_id: ActorId::from("Actor:test"),
                         instrument: InstrumentId::from("KURU1.MONUSDC"),
                         side: Side::Sell,
@@ -1242,6 +1252,7 @@ fn runtime_short_limit_counts_a_sell_until_its_cancel_is_confirmed() {
 fn runtime_short_limit_counts_unanswered_ioc_sells() {
     let state = flat_state(DrawdownParams::new(500.0, 1500.0)).with_max_short_position(1000.0);
     let submit = |quantity| OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: ActorId::from("Actor:test"),
         instrument: InstrumentId::from("KURU1.MONUSDC"),
         side: Side::Sell,
@@ -1289,6 +1300,7 @@ fn runtime_short_limit_counts_unanswered_ioc_sells() {
 fn runtime_short_limit_counts_a_modify_in_flight_once() {
     let state = flat_state(DrawdownParams::new(500.0, 1500.0)).with_max_short_position(1000.0);
     let submit = OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: ActorId::from("Actor:test"),
         instrument: InstrumentId::from("KURU1.MONUSDC"),
         side: Side::Sell,
@@ -1640,6 +1652,7 @@ fn side_valuation_runtime(
 
 fn quoter_submit(side: Side, price: f64) -> OrderIntent {
     OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: ActorId::from("Quoter:q1"),
         instrument: InstrumentId::from("KURU1.MONUSDC"),
         side,
@@ -1908,6 +1921,7 @@ fn quoter_replenishes_fully_filled_side_on_fill_wakeup() {
             false
         ),
         vec![OrderIntent::SubmitLimit {
+            leg_id: None,
             actor_id: ActorId::from("Quoter:q1"),
             instrument: InstrumentId::from("KURU1.MONUSDC"),
             side: Side::Buy,
@@ -2994,6 +3008,7 @@ fn from_config_builds_runtime_with_actor_valuations() {
         runtime.collect_actor_intents_from_snapshots(&fair_values, &books()),
         vec![
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:json"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -3002,6 +3017,7 @@ fn from_config_builds_runtime_with_actor_valuations() {
                 post_only: false,
             },
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:json"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -3170,6 +3186,7 @@ fn linear_projector_uses_initial_positions_and_fill_updates() {
         runtime.collect_actor_intents_from_snapshots(&fair_values, &books()),
         vec![
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:global"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -3178,6 +3195,7 @@ fn linear_projector_uses_initial_positions_and_fill_updates() {
                 post_only: false,
             },
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:global"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -3201,6 +3219,7 @@ fn linear_projector_uses_initial_positions_and_fill_updates() {
         runtime.collect_actor_intents_from_snapshots(&fair_values, &books()),
         vec![
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:global"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -3209,6 +3228,7 @@ fn linear_projector_uses_initial_positions_and_fill_updates() {
                 post_only: false,
             },
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:global"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -3684,6 +3704,7 @@ fn engine_processes_book_events_through_valuation_and_strategy() {
         quote_cycle.order_intents,
         vec![
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:engine"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -3692,6 +3713,7 @@ fn engine_processes_book_events_through_valuation_and_strategy() {
                 post_only: false,
             },
             OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:engine"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,

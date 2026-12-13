@@ -33,6 +33,7 @@ class SimulatorConfig:
     #: order of ours does not fill it (see ``level_book_cross_fills`` in
     #: docs/concepts/execution-and-simulator-semantics.md). Trades still fill.
     level_book_cross_fills: bool | None = None
+    level_queue_cancels: bool | None = None
     # "receive" matches on the recorder's receive time, as the strategy runs.
     # "venue" matches on the venue's own time on each update: request
     # latencies then run to the venue stamping the request, and each response
@@ -58,6 +59,8 @@ class SimulatorConfig:
             payload["level_cancel_ahead_exponent"] = self.level_cancel_ahead_exponent
         if self.level_book_cross_fills is not None:
             payload["level_book_cross_fills"] = self.level_book_cross_fills
+        if self.level_queue_cancels is not None:
+            payload["level_queue_cancels"] = self.level_queue_cancels
         if self.clock != "receive":
             payload["clock"] = self.clock
         if self.response_latency_ms:

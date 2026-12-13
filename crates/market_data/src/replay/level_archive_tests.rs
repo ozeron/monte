@@ -80,6 +80,7 @@ fn l2_update_with_no_changes_emits_no_updates() {
 fn trade_with_no_price_or_size_emits_no_updates() {
     assert!(
         updates(LevelEventKind::Trade {
+            trade_id: None,
             side: Side::Buy,
             price: 0.0,
             size: 0.0,
@@ -93,6 +94,7 @@ fn trade_with_no_price_or_size_emits_no_updates() {
 fn trade_that_did_not_print_on_the_book_emits_no_updates() {
     assert!(
         updates(LevelEventKind::Trade {
+            trade_id: None,
             side: Side::Buy,
             price: 101.0,
             size: 3.0,
@@ -106,6 +108,7 @@ fn trade_that_did_not_print_on_the_book_emits_no_updates() {
 fn an_archived_trade_type_decides_whether_a_trade_printed() {
     let book_trade = |kind: Option<&str>| {
         let payload = ArchivedPayload::Trade {
+            trade_id: None,
             side: ArchivedSide::Buy,
             price: 101.0,
             size: 3.0,
@@ -129,6 +132,7 @@ fn a_venue_with_no_book_trade_type_keeps_every_trade() {
     // Lighter archives `tradeType` values such as `liquidation`; reading one
     // as Binance's would drop the trade.
     let payload = ArchivedPayload::Trade {
+            trade_id: None,
         side: ArchivedSide::Buy,
         price: 101.0,
         size: 3.0,
@@ -155,6 +159,7 @@ fn archived_trade_type(kind: &str) -> ArchivedTradeType {
 
 fn trade(side: ArchivedSide) -> ArchivedPayload {
     ArchivedPayload::Trade {
+            trade_id: None,
         side,
         price: 101.0,
         size: 3.0,
@@ -189,6 +194,7 @@ fn trade_keeps_an_archived_aggressor_side() {
     assert!(matches!(
         kind,
         LevelEventKind::Trade {
+            trade_id: None,
             side: Side::Sell,
             price: 101.0,
             size: 3.0,
@@ -207,6 +213,7 @@ fn trade_inverts_an_archived_maker_side() {
     assert!(matches!(
         kind,
         LevelEventKind::Trade {
+            trade_id: None,
             side: Side::Buy,
             ..
         }
@@ -218,6 +225,7 @@ fn trade_inverts_an_archived_maker_side() {
     assert!(matches!(
         kind,
         LevelEventKind::Trade {
+            trade_id: None,
             side: Side::Sell,
             ..
         }

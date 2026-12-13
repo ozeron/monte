@@ -46,6 +46,7 @@ struct RestingOrderIndexKey {
 }
 
 struct OrderDraft {
+    leg_id: Option<String>,
     actor_id: ActorId,
     instrument: InstrumentId,
     side: Side,
@@ -201,6 +202,7 @@ impl OrderManager {
             for intent in intents {
                 match intent {
                     OrderIntent::SubmitLimit {
+                        leg_id,
                         actor_id,
                         instrument,
                         side,
@@ -210,6 +212,7 @@ impl OrderManager {
                     } => {
                         requests.push(self.submit_order(
                             OrderDraft {
+                                leg_id,
                                 actor_id,
                                 instrument,
                                 side,
@@ -232,6 +235,7 @@ impl OrderManager {
                     } => {
                         requests.push(self.submit_order(
                             OrderDraft {
+                                leg_id: None,
                                 actor_id,
                                 instrument,
                                 side,
@@ -548,7 +552,16 @@ impl OrderManager {
         timestamp: Timestamp,
         undo_log: &mut Vec<OrderUndo>,
     ) -> SubmitOrderRequest {
-        let internal_order_id = self.next_internal_order_id(&draft.actor_id, draft.side);
+        let generated = self.next_internal_order_id(&draft.actor_id, draft.side);
+        let internal_order_id = if let Some(leg) = &draft.leg_id {
+            let (prefix, nonce) = generated
+                .as_str()
+                .rsplit_once('|')
+                .expect("generated nonce");
+            InternalOrderId::from(format!("{prefix}|leg={leg}|{nonce}"))
+        } else {
+            generated
+        };
         let order = LiveOrder {
             internal_order_id: internal_order_id.clone(),
             venue_order_id: None,
@@ -777,6 +790,7 @@ impl OrderManager {
         parent.updated_timestamp = timestamp;
         let cancel = cancel_request(parent, timestamp);
         let draft = OrderDraft {
+            leg_id: None,
             actor_id: parent.actor_id.clone(),
             instrument: parent.instrument.clone(),
             side: parent.side,
@@ -786,12 +800,8 @@ impl OrderManager {
             quantity,
             post_only: parent.post_only,
         };
-        let submit = self.insert_pending_submit(
-            draft,
-            Some(internal_order_id.clone()),
-            timestamp,
-            undo_log,
-        );
+        let submit =
+            self.insert_pending_submit(draft, Some(internal_order_id.clone()), timestamp, undo_log);
         self.orders.get_mut(internal_order_id).unwrap().replaced_by =
             Some(submit.internal_order_id.clone());
         Ok(OrderRequest::Replace(ReplaceOrderRequest {

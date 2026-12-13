@@ -67,6 +67,7 @@ fn engine() -> StrategyEngine {
 
 fn submit(side: Side, price: f64) -> OrderIntent {
     OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: "Quoter:q".into(),
         instrument: INSTRUMENT.into(),
         side,
@@ -378,6 +379,7 @@ fn a_refusal_mutes_only_its_venue() {
     let mut engine = engine();
     refuse_submit(&mut engine, Side::Sell, 101.0, T0);
     let other_venue = OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: "Quoter:q".into(),
         instrument: "KURU2.CBBTCUSDC".into(),
         side: Side::Buy,

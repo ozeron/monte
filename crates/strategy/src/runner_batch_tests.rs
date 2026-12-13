@@ -494,6 +494,7 @@ fn failed_send_batch_reverts_unsent_orders_so_shutdown_cancels_them() {
         .apply_intents(
             [
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -502,6 +503,7 @@ fn failed_send_batch_reverts_unsent_orders_so_shutdown_cancels_them() {
                     post_only: true,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -540,6 +542,7 @@ fn failed_send_batch_reverts_unsent_orders_so_shutdown_cancels_them() {
                     side: Side::Buy,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Buy,
@@ -553,6 +556,7 @@ fn failed_send_batch_reverts_unsent_orders_so_shutdown_cancels_them() {
                     side: Side::Sell,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: actor.clone(),
                     instrument: instrument.clone(),
                     side: Side::Sell,
@@ -576,11 +580,21 @@ fn failed_send_batch_reverts_unsent_orders_so_shutdown_cancels_them() {
 
     // Sent buy leg stays in flight; unsent sell leg is rolled back.
     assert_eq!(
-        runner.engine.order_manager.live_order(&buy_old).unwrap().status,
+        runner
+            .engine
+            .order_manager
+            .live_order(&buy_old)
+            .unwrap()
+            .status,
         OrderStatus::PendingCancel
     );
     assert_eq!(
-        runner.engine.order_manager.live_order(&buy_new).unwrap().status,
+        runner
+            .engine
+            .order_manager
+            .live_order(&buy_new)
+            .unwrap()
+            .status,
         OrderStatus::PendingSubmit
     );
     assert_eq!(
@@ -627,6 +641,7 @@ fn failed_shutdown_cancels_reverts_unsent_cancels_for_retry() {
         .order_manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Sell,
@@ -652,7 +667,12 @@ fn failed_shutdown_cancels_reverts_unsent_cancels_for_retry() {
     // First shutdown cancel fails (PartialVenue rejects sell); order must revert to Resting.
     assert!(runner.request_shutdown_cancels(3).is_err());
     assert_eq!(
-        runner.engine.order_manager.live_order(&sell_id).unwrap().status,
+        runner
+            .engine
+            .order_manager
+            .live_order(&sell_id)
+            .unwrap()
+            .status,
         OrderStatus::Resting
     );
 
@@ -662,7 +682,12 @@ fn failed_shutdown_cancels_reverts_unsent_cancels_for_retry() {
     assert_eq!(retry_cycle.order_requests.len(), 1);
     assert_eq!(retry_cycle.order_requests[0].internal_order_id(), &sell_id);
     assert_eq!(
-        runner.engine.order_manager.live_order(&sell_id).unwrap().status,
+        runner
+            .engine
+            .order_manager
+            .live_order(&sell_id)
+            .unwrap()
+            .status,
         OrderStatus::PendingCancel
     );
 }
@@ -714,6 +739,7 @@ fn partial_split_replace_keeps_sent_parent_cancel_and_reverts_only_child() {
         .order_manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Buy,
@@ -808,6 +834,7 @@ fn post_trade_write_failure_before_send_reverts_unsent_order_requests() {
         .order_manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: actor.clone(),
                 instrument: instrument.clone(),
                 side: Side::Buy,

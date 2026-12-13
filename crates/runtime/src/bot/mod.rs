@@ -1,3 +1,10 @@
+use crate::{
+    DEFAULT_OUTPUT_ROOT, RunOutput, RuntimeBuildError, RuntimePostTradeSink,
+    build_kuru_execution_limits, build_kuru_market, build_strategy_engine_starting_at,
+    build_strategy_engine_with_prod_strategy_id, kuru2_account_id, open_post_trade_sink,
+    process_kuru_market_data_order_fills,
+};
+use monte_config::ValidationRegistry;
 use monte_config::{RuntimeConfig, VenueConfig};
 use monte_core::build_info::{ExtensionBuildInfo, startup_line_with_extension};
 use monte_core::clock::instant_now;
@@ -18,16 +25,9 @@ use monte_market_data::live_consume::{
 };
 #[cfg(test)]
 use monte_market_data::nats_auth::{parse_nats_url, redact_nats_url};
-use monte_post_trade::{ActionRecord, ActionTriggerType};
 #[cfg(test)]
 use monte_post_trade::ActionType;
-use crate::{
-    DEFAULT_OUTPUT_ROOT, RunOutput, RuntimeBuildError, RuntimePostTradeSink,
-    build_kuru_execution_limits, build_kuru_market, build_strategy_engine_starting_at,
-    build_strategy_engine_with_prod_strategy_id, kuru2_account_id, open_post_trade_sink,
-    process_kuru_market_data_order_fills,
-};
-use monte_config::ValidationRegistry;
+use monte_post_trade::{ActionRecord, ActionTriggerType};
 use monte_signals::SignalRegistry;
 use monte_strategy::{
     StrategyEngine, StrategyEngineCycle, StrategyEngineOrderEventCycle, StrategyMetrics,
@@ -259,8 +259,8 @@ fn inject_runtime_strategy(input: &str, strategy_path: &PathBuf) -> Result<Strin
         ));
     }
     let strategy_input = fs::read_to_string(strategy_path)?;
-    let strategy = serde_json::from_str::<Value>(&strategy_input)
-        .map_err(monte_config::ConfigError::from)?;
+    let strategy =
+        serde_json::from_str::<Value>(&strategy_input).map_err(monte_config::ConfigError::from)?;
     object.insert("strategy".to_owned(), strategy);
     serde_json::to_string(&value)
         .map_err(monte_config::ConfigError::from)
@@ -890,11 +890,8 @@ impl ShadowRuntime {
         prod_strategy_id: u64,
         signal_registry: &SignalRegistry,
     ) -> Result<Self, RuntimeBuildError> {
-        let engine = build_strategy_engine_with_prod_strategy_id(
-            config,
-            signal_registry,
-            prod_strategy_id,
-        )?;
+        let engine =
+            build_strategy_engine_with_prod_strategy_id(config, signal_registry, prod_strategy_id)?;
         let event_loop = VenueEventLoop::live(
             EventLoopClockConfig::from_signal_configs(&config.strategy.signals)?.with_timer_clock(
                 strategy_control::MARKOUT_TIMER_TOKEN,
@@ -1010,11 +1007,8 @@ impl ShadowRuntime {
             );
             self.record_market_cycles(&cycles);
         }
-        self.feed_silence.heard_envelope(
-            &self.runner.engine.market_data,
-            &envelope,
-            now,
-        );
+        self.feed_silence
+            .heard_envelope(&self.runner.engine.market_data, &envelope, now);
         let Some(packet) = envelope.packet else {
             return Ok(cycles);
         };
@@ -2175,8 +2169,8 @@ impl ExecutionVenue for ShadowExecutionVenue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monte_execution::FillLiquidity;
     use crate::Kuru2PassiveFill;
+    use monte_execution::FillLiquidity;
     use monte_venues::kuru::KuruMarket;
 
     /// `--config bot.json --strategy strategy.json`, then `rest`.
@@ -2352,14 +2346,13 @@ mod tests {
         }
         assert_no_failed_rows(&failures);
 
-        let unauth_err = CliArgs::parse(cli_args(&[
-            "--live",
-            "--nats-url",
-            "nats://127.0.0.1:4222",
-        ]))
-        .expect_err("--live without NATS credentials should fail");
+        let unauth_err =
+            CliArgs::parse(cli_args(&["--live", "--nats-url", "nats://127.0.0.1:4222"]))
+                .expect_err("--live without NATS credentials should fail");
         assert!(
-            unauth_err.to_string().contains("--allow-unauthenticated-nats"),
+            unauth_err
+                .to_string()
+                .contains("--allow-unauthenticated-nats"),
             "unexpected error: {unauth_err}"
         );
 
@@ -2460,8 +2453,12 @@ mod tests {
         std::fs::write(&strategy_path, strategy_json()).unwrap();
         std::fs::write(&runtime_path, runtime_config_without_strategy_json()).unwrap();
 
-        let config =
-            read_config(&runtime_path, &strategy_path, &ValidationRegistry::default()).unwrap();
+        let config = read_config(
+            &runtime_path,
+            &strategy_path,
+            &ValidationRegistry::default(),
+        )
+        .unwrap();
 
         assert_eq!(config.strategy.actors.len(), 1);
         assert_eq!(config.strategy.signals.len(), 1);
@@ -2475,8 +2472,12 @@ mod tests {
         std::fs::write(&runtime_path, runtime_config_json()).unwrap();
         std::fs::write(&strategy_path, strategy_json()).unwrap();
 
-        let error = read_config(&runtime_path, &strategy_path, &ValidationRegistry::default())
-            .unwrap_err();
+        let error = read_config(
+            &runtime_path,
+            &strategy_path,
+            &ValidationRegistry::default(),
+        )
+        .unwrap_err();
 
         assert!(error.to_string().contains("must not embed strategy"));
     }
@@ -3857,42 +3858,47 @@ mod tests {
         let mut venue = KuruLiveSafetyVenue::with_slot_confirmer(inner, confirmer);
         venue.live_venue_order_ids.insert("41".into());
 
-        let trade_packet = MarketDataPacket::single(monte_engine::MarketDataUpdate::kuru2_trade_order(
-            "KURU2.TEST",
-            monte_engine::Kuru2TradeOrderUpdate {
-                order_book_update: monte_feed::OrderBookUpdate::new(
-                    monte_feed::BookUpdate::new(11, monte_core::Side::Buy, 1.0, 2.0, 0.0),
-                    "41",
-                    0.0,
-                ),
-                trade_update: monte_feed::TradeUpdate::new(11, monte_core::Side::Sell, 1.0, 2.0),
-                trade_id: 7,
-                order_id: 41,
-                maker_account_id: 54,
-                taker_account_id: 9,
-                maker_side: monte_core::Side::Buy,
-                taker_side: monte_core::Side::Sell,
-                price_raw: 10_000,
-                price: 1.0,
-                filled_size_raw: 2,
-                filled_size: 2.0,
-                remaining_size_raw: 0,
-                remaining_size: 0.0,
-                notional: 2.0,
-                maker_fee_pps: 0,
-                maker_fee_quote: 0.0,
-            },
-        ));
-        let unrelated_packet = MarketDataPacket::single(
-            monte_engine::MarketDataUpdate::kuru2_order_book_snapshot(
+        let trade_packet =
+            MarketDataPacket::single(monte_engine::MarketDataUpdate::kuru2_trade_order(
+                "KURU2.TEST",
+                monte_engine::Kuru2TradeOrderUpdate {
+                    order_book_update: monte_feed::OrderBookUpdate::new(
+                        monte_feed::BookUpdate::new(11, monte_core::Side::Buy, 1.0, 2.0, 0.0),
+                        "41",
+                        0.0,
+                    ),
+                    trade_update: monte_feed::TradeUpdate::new(
+                        11,
+                        monte_core::Side::Sell,
+                        1.0,
+                        2.0,
+                    ),
+                    trade_id: 7,
+                    order_id: 41,
+                    maker_account_id: 54,
+                    taker_account_id: 9,
+                    maker_side: monte_core::Side::Buy,
+                    taker_side: monte_core::Side::Sell,
+                    price_raw: 10_000,
+                    price: 1.0,
+                    filled_size_raw: 2,
+                    filled_size: 2.0,
+                    remaining_size_raw: 0,
+                    remaining_size: 0.0,
+                    notional: 2.0,
+                    maker_fee_pps: 0,
+                    maker_fee_quote: 0.0,
+                },
+            ));
+        let unrelated_packet =
+            MarketDataPacket::single(monte_engine::MarketDataUpdate::kuru2_order_book_snapshot(
                 monte_engine::BookSnapshot::new(
                     12,
                     "KURU2.TEST",
                     Vec::<monte_feed::FeedBookLevel>::new(),
                     Vec::<monte_feed::FeedBookLevel>::new(),
                 ),
-            ),
-        );
+            ));
 
         // Chain still holds order 41 (forged or unfinalized removal): wait until
         // both RPC attempts complete, then verify slot is NOT freed.
@@ -3904,7 +3910,11 @@ mod tests {
         assert!(reads.load(Ordering::Relaxed) >= 2);
         venue.poll();
         assert!(venue.inner.client().gone.is_empty());
-        assert!(venue.live_venue_order_ids.contains(&VenueOrderId::from("41")));
+        assert!(
+            venue
+                .live_venue_order_ids
+                .contains(&VenueOrderId::from("41"))
+        );
 
         // An intervening market-data packet must NOT wipe filled_by_packet before RPC confirms.
         venue.apply_market_data_packet(&unrelated_packet);
@@ -3918,7 +3928,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(venue.inner.client().gone, vec![VenueOrderId::from("41")]);
-        assert!(!venue.live_venue_order_ids.contains(&VenueOrderId::from("41")));
+        assert!(
+            !venue
+                .live_venue_order_ids
+                .contains(&VenueOrderId::from("41"))
+        );
 
         // Canceling the now RPC-confirmed filled order is rejected as OrderAlreadyFilled,
         // not Expired, even though unrelated_packet arrived in between.
@@ -4464,6 +4478,7 @@ mod tests {
             .apply_intents(
                 [
                     monte_actors::OrderIntent::SubmitLimit {
+                        leg_id: None,
                         actor_id: "Quoter:q".into(),
                         instrument: "KURU2.TEST".into(),
                         side: monte_core::Side::Buy,
@@ -4472,6 +4487,7 @@ mod tests {
                         post_only: false,
                     },
                     monte_actors::OrderIntent::SubmitLimit {
+                        leg_id: None,
                         actor_id: "Quoter:q".into(),
                         instrument: "KURU2.TEST".into(),
                         side: monte_core::Side::Buy,
@@ -4767,7 +4783,8 @@ mod tests {
                 "max_order_quantity": 10000,
                 "max_order_quote_notional": 200
               }
-            }"#.to_string();
+            }"#
+        .to_string();
         let strategy = crystal_strategy_json().replace("CRYSTAL.MONUSDC", "PERPL.MONAUSDP");
         assert_validates_and_dry_runs_offline(&dir, &config, &strategy);
     }
@@ -4787,7 +4804,8 @@ mod tests {
                 "max_order_quantity": 0.01,
                 "max_order_quote_notional": 1000
               }
-            }"#.to_string();
+            }"#
+        .to_string();
         let strategy = strategy_json().replace("KURU2.XAUT0USDC", "HELLOTRADE.BTCUSDCP");
         assert_validates_and_dry_runs_offline(&dir, &config, &strategy);
     }
@@ -4808,7 +4826,8 @@ mod tests {
                 "max_order_quantity": 0.01,
                 "max_order_quote_notional": 1000
               }
-            }"#.to_string();
+            }"#
+        .to_string();
         let strategy = strategy_json().replace("KURU2.XAUT0USDC", "HYPERLIQUID.BTCUSDCP");
         assert_validates_and_dry_runs_offline(&dir, &config, &strategy);
     }
@@ -4908,7 +4927,8 @@ mod tests {
                 "max_order_quantity": 500,
                 "max_order_quote_notional": 20
               }
-            }"#.to_string()
+            }"#
+        .to_string()
     }
 
     fn crystal_strategy_json() -> String {

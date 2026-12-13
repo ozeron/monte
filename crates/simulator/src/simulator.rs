@@ -14,6 +14,8 @@ use crate::{
         trade_price_crosses_order, validate_positive_finite,
     },
 };
+pub(crate) use level_queue::LevelQueuePosition;
+use level_queue::{LevelBook, LevelFeed, QueueModel};
 use monte_core::venue_capabilities::{VenueCapabilities, venue_capabilities_for_instrument};
 use monte_core::{InstrumentId, InternalOrderId, OrderId, Side, Timestamp, VenueOrderId};
 use monte_engine::{
@@ -26,8 +28,6 @@ use monte_execution::{
 use monte_feed::{
     BookOrder, FeedBookLevel, OrderBookUpdate, TradeUpdate, remove_orders_crossed_by,
 };
-pub(crate) use level_queue::LevelQueuePosition;
-use level_queue::{LevelBook, LevelFeed, QueueModel};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     ops::Bound,
@@ -190,6 +190,7 @@ pub struct OrderBookExchangeSimulator {
     retain_logs: bool,
     submitted_order_count: usize,
     fill_count: usize,
+    fill_audit_context: String,
     order_log: Vec<SimulatedOrderLogRecord>,
     fill_log: Vec<SimulatedFillLogRecord>,
 }
@@ -207,8 +208,11 @@ impl OrderBookExchangeSimulator {
             is_lighter || config.lighter_account_type.is_none(),
             "lighter_account_type is only supported on Lighter instruments; got {instrument}"
         );
-        let lighter_account_type =
-            is_lighter.then(|| config.lighter_account_type.unwrap_or(LighterAccountType::Premium));
+        let lighter_account_type = is_lighter.then(|| {
+            config
+                .lighter_account_type
+                .unwrap_or(LighterAccountType::Premium)
+        });
         let queue_model =
             QueueModel::for_instrument(&instrument).unwrap_or(QueueModel::OrderByOrder);
         Self {
@@ -242,6 +246,7 @@ impl OrderBookExchangeSimulator {
             retain_logs: true,
             submitted_order_count: 0,
             fill_count: 0,
+            fill_audit_context: "direct".to_owned(),
             order_log: Vec::new(),
             fill_log: Vec::new(),
         }
@@ -344,7 +349,9 @@ impl OrderBookExchangeSimulator {
         };
         let visible_timestamp = self.schedule_visible_timestamp(
             timestamp,
-            self.config.submit_latency_ns().saturating_add(speed_bump_ns),
+            self.config
+                .submit_latency_ns()
+                .saturating_add(speed_bump_ns),
         );
         let exchange_order = SimulatedExchangeOrder {
             timestamp,
@@ -603,9 +610,16 @@ impl OrderBookExchangeSimulator {
                 _ => {}
             }
         }
+        self.fill_audit_context = if update.as_trade_update().is_some() {
+            format!("print:{}:origin={}", update.header.source_message_id.as_deref().unwrap_or("unknown"), update.header.venue_timestamp_ns.unwrap_or(update.header.timestamp_ns))
+        } else { "book".to_owned() };
         if !self.on_trade_order_update(update) {
             if let Some(trade) = update.as_trade_update() {
-                self.on_trade_update(update.instrument(), trade);
+                self.on_trade_update_at(
+                    update.instrument(),
+                    trade,
+                    update.header.venue_timestamp_ns.unwrap_or(trade.timestamp),
+                );
             }
             if let Some(order_update) = update.as_order_book_update() {
                 self.on_order_book_update(update.instrument(), order_update);
@@ -649,6 +663,15 @@ impl OrderBookExchangeSimulator {
     }
 
     pub fn on_trade_update(&mut self, instrument: &InstrumentId, update: &TradeUpdate) {
+        self.on_trade_update_at(instrument, update, update.timestamp);
+    }
+
+    fn on_trade_update_at(
+        &mut self,
+        instrument: &InstrumentId,
+        update: &TradeUpdate,
+        origin: Timestamp,
+    ) {
         if instrument != &self.instrument {
             return;
         }
@@ -660,7 +683,13 @@ impl OrderBookExchangeSimulator {
             } else {
                 update.price
             };
-            self.fill_level_trade(update.timestamp, resting_side, price, update.size);
+            self.fill_level_trade_origin(
+                update.timestamp,
+                origin,
+                resting_side,
+                price,
+                update.size,
+            );
             return;
         }
         let remaining = self.fill_trade_through_orders(
@@ -1087,6 +1116,10 @@ impl OrderBookExchangeSimulator {
         if quantity <= QTY_EPSILON {
             return 0.0;
         }
+        let queue_before = self.live_orders.get(local_order_id).and_then(|o| o.level_queue).map(|q| match q {
+            LevelQueuePosition::InView { ahead, .. } => ahead,
+            LevelQueuePosition::OutOfView => -1.0,
+        }).unwrap_or(-1.0);
         let Some((fill_quantity, side, remaining_size, fully_filled, accepted_timestamp)) = ({
             let Some(order) = self.live_orders.get_mut(local_order_id) else {
                 return 0.0;
@@ -1119,7 +1152,10 @@ impl OrderBookExchangeSimulator {
         }) else {
             return 0.0;
         };
-        let fill_id = self.next_fill_id();
+        let base_fill_id = self.next_fill_id();
+        let fill_id = if std::env::var_os("MONTE_FILL_AUDIT").is_some() {
+            format!("{}|match={}|queue_before={}|age_ns={}", base_fill_id, self.fill_audit_context, queue_before, timestamp.saturating_sub(accepted_timestamp))
+        } else { base_fill_id };
         let fee_quote = self.config.fees.fee_quote(liquidity, price * fill_quantity);
         self.fill_count += 1;
         if self.retain_logs {

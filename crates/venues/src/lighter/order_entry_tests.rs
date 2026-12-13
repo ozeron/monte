@@ -683,10 +683,7 @@ fn a_refused_signature_is_fatal() {
 fn a_rate_limited_send_rejects_as_rate_limited() {
     for (code, message) in [
         (super::orders::RATE_LIMITED, "429 Too Many Requests"),
-        (
-            super::orders::TOO_MANY_REQUESTS,
-            "not enough volume quota",
-        ),
+        (super::orders::TOO_MANY_REQUESTS, "not enough volume quota"),
     ] {
         let mut orders = orders();
         orders
@@ -1141,8 +1138,7 @@ impl WsSend {
                 self.data["tx_info"].clone(),
             )];
         }
-        let types: Vec<u8> =
-            serde_json::from_str(self.data["tx_types"].as_str().unwrap()).unwrap();
+        let types: Vec<u8> = serde_json::from_str(self.data["tx_types"].as_str().unwrap()).unwrap();
         let infos: Vec<String> =
             serde_json::from_str(self.data["tx_infos"].as_str().unwrap()).unwrap();
         types
@@ -1864,9 +1860,13 @@ fn queued_submits_go_out_in_one_sendtxbatch() {
 
     // Pipeline two submits, then refuse the first so the worker pauses for a
     // nonce refresh until the second's reply empties the in-flight window.
-    venue.submit(submit("o1", Side::Buy, 0.0098, 2500.0)).unwrap();
+    venue
+        .submit(submit("o1", Side::Buy, 0.0098, 2500.0))
+        .unwrap();
     let _ = socket.expect_send();
-    venue.submit(submit("o2", Side::Buy, 0.0098, 2500.0)).unwrap();
+    venue
+        .submit(submit("o2", Side::Buy, 0.0098, 2500.0))
+        .unwrap();
     let _ = socket.expect_send();
 
     socket.release_next_send();
@@ -2178,7 +2178,8 @@ fn every_request_is_timed_sent_or_not() {
         sent_window += socket.expect_send().txs().len();
     }
     // Drain the 16 window timings.
-    let window_timings = crate::worker::wait_for_timings(&mut venue, super::orders::MAX_IN_FLIGHT_TXS);
+    let window_timings =
+        crate::worker::wait_for_timings(&mut venue, super::orders::MAX_IN_FLIGHT_TXS);
     assert!(window_timings.iter().all(|(_, sent)| *sent));
 
     // While the in-flight window is full:
@@ -2257,6 +2258,7 @@ fn cancelling_unsent_order_while_in_flight_skips_wire_and_updates_order_manager(
     let OrderRequest::Submit(req2) = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: "a2".into(),
                 instrument: instrument(),
                 side: Side::Buy,
@@ -2453,7 +2455,10 @@ fn pipelined_refusal_pauses_and_rereads_nonce_after_later_batch_settles() {
         )
         .unwrap();
     assert_eq!(evs.len(), 1);
-    assert!(orders.needs_nonce(), "must re-read nonce after pipelined refusal");
+    assert!(
+        orders.needs_nonce(),
+        "must re-read nonce after pipelined refusal"
+    );
     assert!(orders.has_in_flight());
 
     let evs2 = orders
@@ -2536,7 +2541,10 @@ fn pipelined_batch_caps_at_remaining_in_flight_window() {
     }
     let second = take(&mut orders);
     assert_eq!(second.txs.len(), super::orders::MAX_IN_FLIGHT_TXS - 10);
-    assert_eq!(orders.in_flight_tx_count(), super::orders::MAX_IN_FLIGHT_TXS);
+    assert_eq!(
+        orders.in_flight_tx_count(),
+        super::orders::MAX_IN_FLIGHT_TXS
+    );
     assert!(!orders.can_send());
     assert!(orders.has_queued_requests());
 

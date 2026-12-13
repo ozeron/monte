@@ -119,7 +119,10 @@ impl SubmitRejectPolicy {
 
     /// Active side blocks at `timestamp`, keyed by `(actor_id, instrument)` as
     /// `[buy_blocked, sell_blocked]`.
-    pub fn blocked_sides(&self, timestamp: Timestamp) -> BTreeMap<(ActorId, InstrumentId), [bool; 2]> {
+    pub fn blocked_sides(
+        &self,
+        timestamp: Timestamp,
+    ) -> BTreeMap<(ActorId, InstrumentId), [bool; 2]> {
         let mut blocked: BTreeMap<(ActorId, InstrumentId), [bool; 2]> = BTreeMap::new();
         for (key, until) in &self.side_blocked_until {
             if timestamp < *until
@@ -138,7 +141,8 @@ impl SubmitRejectPolicy {
     /// `true` if at least one side block was released.
     pub fn release_side_blocks(&mut self, timestamp: Timestamp) -> bool {
         let before = self.side_blocked_until.len();
-        self.side_blocked_until.retain(|_, until| timestamp < *until);
+        self.side_blocked_until
+            .retain(|_, until| timestamp < *until);
         self.side_blocked_until.len() < before
     }
 
@@ -276,6 +280,7 @@ impl SubmitRejectPolicy {
     fn fingerprint_for_intent(&self, intent: &OrderIntent) -> Option<SubmitFingerprint> {
         match intent {
             OrderIntent::SubmitLimit {
+                leg_id: _,
                 actor_id,
                 instrument,
                 side,
@@ -628,6 +633,7 @@ mod tests {
             assert_eq!(action.stop_reason.is_some(), stops, "{reason:?}");
             assert!(!policy.allows_intent(
                 &OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q"),
                     instrument: InstrumentId::from("KURU1.XAUT0USDC"),
                     side: Side::Buy,
@@ -709,6 +715,7 @@ mod tests {
         let mut policy = policy();
         let order = live_order(Side::Buy, 100.0, 1.0);
         let intent = OrderIntent::SubmitLimit {
+            leg_id: None,
             actor_id: order.actor_id.clone(),
             instrument: order.instrument.clone(),
             side: Side::Buy,
@@ -740,6 +747,7 @@ mod tests {
 
     fn submit(side: Side, price: f64, quantity: f64) -> OrderIntent {
         OrderIntent::SubmitLimit {
+            leg_id: None,
             actor_id: ActorId::from("Quoter:q"),
             instrument: InstrumentId::from("KURU1.XAUT0USDC"),
             side,
@@ -764,6 +772,7 @@ mod tests {
         let request = manager
             .apply_intents(
                 [OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q"),
                     instrument: InstrumentId::from("KURU1.XAUT0USDC"),
                     side,

@@ -23,6 +23,7 @@ use crate::{Actor, ActorContext, ActorOrderEvent, ActorOrderStatus, ActorParams,
 /// One recorded order: rests from `on_ns` until `off_ns` (never if `None`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReplayRow {
+    pub leg_id: String,
     pub on_ns: u64,
     pub off_ns: Option<u64>,
     pub side: Side,
@@ -35,7 +36,6 @@ struct ReplayState {
     /// Rows before this index are done: submitted or skipped.
     next: usize,
     /// Submitted rows not yet tied to an order, oldest first.
-    pending: Vec<usize>,
     /// Each order of ours and the row it replays.
     bound: HashMap<InternalOrderId, usize>,
     /// Orders already sent a cancel.
@@ -73,21 +73,27 @@ impl ReplayOrders {
         &self.rows
     }
 
-    /// Ties orders of ours not yet known to the oldest submitted row on their
-    /// side at their price.
+    /// Bind by the explicit leg tag allocated synchronously with the submit.
     fn bind_resting(&self, ctx: &ActorContext, state: &mut ReplayState) {
         for order in ctx.resting_orders.iter() {
             if state.bound.contains_key(&order.internal_order_id) {
                 continue;
             }
-            let found = state.pending.iter().position(|&row| {
-                self.rows[row].side == order.side && same_price(self.rows[row].price, order.price)
-            });
-            if let Some(index) = found {
-                let row = state.pending.remove(index);
-                state.bound.insert(order.internal_order_id.clone(), row);
-            }
+            let row = self.row_for_id(&order.internal_order_id);
+            state.bound.insert(order.internal_order_id.clone(), row);
         }
+    }
+
+    fn row_for_id(&self, id: &InternalOrderId) -> usize {
+        let leg = id
+            .as_str()
+            .split('|')
+            .find_map(|s| s.strip_prefix("leg="))
+            .expect("ReplayOrders requires an explicit leg ID");
+        self.rows
+            .iter()
+            .position(|row| row.leg_id == leg)
+            .expect("unknown replay leg ID")
     }
 }
 
@@ -115,12 +121,12 @@ impl Actor for ReplayOrders {
                     // Wait, keeping the file order, rather than drop the row.
                     break;
                 }
-                let index = state.next;
                 state.next += 1;
                 if row.off_ns.is_some_and(|off_ns| off_ns <= now) {
                     continue;
                 }
                 intents.push(OrderIntent::SubmitLimit {
+                    leg_id: Some(row.leg_id.clone()),
                     actor_id: self.params.id.clone(),
                     instrument: self.params.instrument.clone(),
                     side: row.side,
@@ -128,7 +134,6 @@ impl Actor for ReplayOrders {
                     quantity: row.quantity,
                     post_only: self.post_only,
                 });
-                state.pending.push(index);
             }
         }
 
@@ -165,25 +170,14 @@ impl Actor for ReplayOrders {
     fn on_order_event(&self, ctx: &ActorContext, event: &ActorOrderEvent) -> Vec<OrderIntent> {
         let mut state = self.state.borrow_mut();
         self.bind_resting(ctx, &mut state);
-        if !state.bound.contains_key(&event.internal_order_id)
-            && let Some(index) = state
-                .pending
-                .iter()
-                .position(|&row| self.rows[row].side == event.side)
-        {
-            let row = state.pending.remove(index);
-            state.bound.insert(event.internal_order_id.clone(), row);
-        }
+        let row = self.row_for_id(&event.internal_order_id);
+        state.bound.insert(event.internal_order_id.clone(), row);
         Vec::new()
     }
 }
 
-fn same_price(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
-}
-
 fn parse_rows(text: &str) -> Result<Vec<ReplayRow>, String> {
-    const HEADER: &str = "on_ns,off_ns,side,price,quantity";
+    const HEADER: &str = "leg_id,on_ns,off_ns,side,price,quantity";
     let mut lines = text.lines().enumerate();
     match lines.next() {
         Some((_, header)) if header.trim() == HEADER => {}
@@ -197,20 +191,26 @@ fn parse_rows(text: &str) -> Result<Vec<ReplayRow>, String> {
         }
         let at = |message: &str| format!("line {}: {message}", index + 1);
         let cells: Vec<&str> = line.split(',').map(str::trim).collect();
-        let [on_ns, off_ns, side, price, quantity] = cells[..] else {
-            return Err(at("expected 5 columns"));
+        let [leg_id, on_ns, off_ns, side, price, quantity] = cells[..] else {
+            return Err(at("expected 6 columns"));
         };
         let on_ns = on_ns.parse::<u64>().map_err(|_| at("on_ns is not a u64"))?;
         let off_ns = match off_ns {
             "" => None,
-            value => Some(value.parse::<u64>().map_err(|_| at("off_ns is not a u64"))?),
+            value => Some(
+                value
+                    .parse::<u64>()
+                    .map_err(|_| at("off_ns is not a u64"))?,
+            ),
         };
         let side = match side {
             "BUY" => Side::Buy,
             "SELL" => Side::Sell,
             _ => return Err(at("side must be BUY or SELL")),
         };
-        let price = price.parse::<f64>().map_err(|_| at("price is not a number"))?;
+        let price = price
+            .parse::<f64>()
+            .map_err(|_| at("price is not a number"))?;
         let quantity = quantity
             .parse::<f64>()
             .map_err(|_| at("quantity is not a number"))?;
@@ -220,7 +220,14 @@ fn parse_rows(text: &str) -> Result<Vec<ReplayRow>, String> {
         if off_ns.is_some_and(|off_ns| off_ns < on_ns) {
             return Err(at("off_ns is before on_ns"));
         }
+        if leg_id.is_empty()
+            || leg_id.contains('|')
+            || rows.iter().any(|r: &ReplayRow| r.leg_id == leg_id)
+        {
+            return Err(at("empty, invalid or duplicate leg_id"));
+        }
         rows.push(ReplayRow {
+            leg_id: leg_id.to_owned(),
             on_ns,
             off_ns,
             side,
@@ -279,7 +286,10 @@ mod tests {
 
     fn resting(id: &str, side: Side, price: f64, status: ActorOrderStatus) -> RestingOrder {
         RestingOrder {
-            internal_order_id: InternalOrderId::from(id),
+            internal_order_id: InternalOrderId::from(format!(
+                "test|leg={}|1",
+                if id == "o3" { "c" } else { "a" }
+            )),
             side,
             price,
             quantity: 1.0,
@@ -289,10 +299,10 @@ mod tests {
     }
 
     fn actor() -> ReplayOrders {
-        let csv = "on_ns,off_ns,side,price,quantity\n\
-                   100,500,BUY,10.00,1\n\
-                   200,,SELL,10.05,2\n\
-                   300,350,BUY,9.99,1\n";
+        let csv = "leg_id,on_ns,off_ns,side,price,quantity\n\
+                   a,100,500,BUY,10.00,1\n\
+                   b,200,,SELL,10.05,2\n\
+                   c,300,350,BUY,9.99,1\n";
         ReplayOrders::new(params(), parse_rows(csv).unwrap(), true)
     }
 
@@ -322,8 +332,13 @@ mod tests {
     fn parses_and_rejects_bad_rows() {
         assert_eq!(actor().rows().len(), 3);
         assert!(parse_rows("a,b\n").is_err());
-        assert!(parse_rows("on_ns,off_ns,side,price,quantity\n5,4,BUY,1,1\n").is_err());
-        assert!(parse_rows("on_ns,off_ns,side,price,quantity\n5,,HOLD,1,1\n").is_err());
+        assert!(parse_rows("leg_id,on_ns,off_ns,side,price,quantity\na,5,4,BUY,1,1\n").is_err());
+        assert!(parse_rows("leg_id,on_ns,off_ns,side,price,quantity\na,5,,HOLD,1,1\n").is_err());
+    }
+
+    #[test]
+    fn duplicate_leg_ids_refuse() {
+        assert!(parse_rows("leg_id,on_ns,off_ns,side,price,quantity\na,1,2,BUY,1,1\na,3,4,BUY,1,1\n").is_err());
     }
 
     #[test]
@@ -354,7 +369,7 @@ mod tests {
         assert!(cancels(&actor.on_signal_update(&ctx(400, vec![bid.clone()]))).is_empty());
         assert_eq!(
             cancels(&actor.on_signal_update(&ctx(500, vec![bid.clone()]))),
-            vec!["o1"]
+            vec!["test|leg=a|1"]
         );
         assert!(cancels(&actor.on_signal_update(&ctx(600, vec![bid]))).is_empty());
     }
@@ -376,7 +391,7 @@ mod tests {
         actor.on_signal_update(&ctx(150, vec![]));
         let event = ActorOrderEvent {
             timestamp: 151,
-            internal_order_id: InternalOrderId::from("rejected"),
+            internal_order_id: InternalOrderId::from("test|leg=a|1"),
             actor_id: ActorId::from("ReplayOrders:test"),
             instrument: InstrumentId::from("LIGHTER.SOXLUSDCP"),
             side: Side::Buy,
@@ -392,6 +407,9 @@ mod tests {
         actor.on_signal_update(&ctx(300, vec![]));
         let bid = resting("o3", Side::Buy, 9.99, ActorOrderStatus::Resting);
         actor.on_signal_update(&ctx(320, vec![bid.clone()]));
-        assert_eq!(cancels(&actor.on_signal_update(&ctx(360, vec![bid]))), vec!["o3"]);
+        assert_eq!(
+            cancels(&actor.on_signal_update(&ctx(360, vec![bid]))),
+            vec!["test|leg=c|1"]
+        );
     }
 }

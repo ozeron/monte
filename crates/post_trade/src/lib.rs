@@ -829,6 +829,7 @@ mod tests {
         let requests = manager
             .apply_intents(
                 [OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side,

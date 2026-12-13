@@ -16,6 +16,7 @@ use super::{
         SimulationRunSummary, SimulationSummary, final_pnl_marks, final_pnl_marks_from_snapshots,
     },
 };
+use anyhow::{Context, Result, bail};
 use monte_config::SignalConfig;
 use monte_core::{InstrumentId, SignalId, Timestamp};
 use monte_engine::{
@@ -33,7 +34,6 @@ use monte_simulator::{
 use monte_strategy::{
     RuntimeBuildOptions, StrategyEngine, StrategyRunner, cancel_identifier_for_instrument,
 };
-use anyhow::{Context, Result, bail};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 const DEFAULT_INIT_LOOKBACK_NS: Timestamp = 10 * 1_000_000_000;
@@ -231,11 +231,8 @@ fn run_multi_simulation(
 
     let init_ns = init_ns(spec);
     let signal_configs = combined_signal_configs(&spec.strategy_cases)?;
-    let mut market_data = MarketDataEngine::from_signal_configs(
-        &signal_configs,
-        spec.instruments.clone(),
-        registry,
-    )?;
+    let mut market_data =
+        MarketDataEngine::from_signal_configs(&signal_configs, spec.instruments.clone(), registry)?;
     // The shared engine holds the books every case reads, so it has to keep
     // what the cases' feed configs ask it to keep.
     market_data.set_max_book_depth_bps(combined_max_book_depth_bps(&spec.strategy_cases));
@@ -621,7 +618,7 @@ fn simulator_configs(
     spec: &SimulationSpec,
 ) -> impl Iterator<Item = (InstrumentId, OrderBookExchangeSimulatorConfig)> + '_ {
     spec.simulators.iter().map(|simulator| {
-        let config = OrderBookExchangeSimulatorConfig::new(
+        let mut config = OrderBookExchangeSimulatorConfig::new(
             simulator.submit_latency_to_md_ms,
             simulator.cancel_latency_to_md_ms,
         )
@@ -638,6 +635,7 @@ fn simulator_configs(
                 .unwrap_or(DEFAULT_LEVEL_CANCEL_AHEAD_EXPONENT),
         )
         .with_level_book_cross_fills(simulator.level_book_cross_fills.unwrap_or(true));
+        config.level_queue_cancels = simulator.level_queue_cancels.unwrap_or(true);
         // `new` refuses a response latency on receive time, with its reason.
         let config = OrderBookExchangeSimulatorConfig {
             clock: simulator.clock.into(),

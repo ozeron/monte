@@ -518,6 +518,9 @@ impl PostTradeCsvContext {
         row: &mut CsvRow<'_, W>,
         internal_order_id: &str,
     ) -> io::Result<()> {
+        if internal_order_id.contains("|leg=") {
+            return row.field_str(internal_order_id);
+        }
         let nonce = internal_order_id
             .rsplit_once('|')
             .map_or(internal_order_id, |(_, nonce)| nonce);

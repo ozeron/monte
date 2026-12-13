@@ -3257,3 +3257,28 @@ fn non_lighter_venue_does_not_fifo_clamp_faster_cancel_behind_slower_submit() {
             if *internal_order_id == slow_submit && *timestamp == 60 * MS
     ));
 }
+
+#[test]
+fn a_historical_print_cannot_fill_a_newer_resting_order() {
+    let mut simulator = hellotrade_simulator();
+    hellotrade_image(&mut simulator, 1, &[(99.0, 5.0)], &[(101.0, 1.0)]);
+    simulator.submit_order(5, GenericOrder::new("bid", Side::Buy, 100.0, 1.0)).unwrap();
+    simulator.advance_to(5);
+    simulator.poll_events();
+    let mut update = MarketDataUpdate::trade_update(InstrumentId::from(HELLOTRADE), TradeUpdate::new(10, Side::Sell, 99.0, 1.0));
+    update.header.venue_timestamp_ns = Some(2);
+    simulator.on_market_data_update(&update);
+    assert!(filled_quantities(&simulator.poll_events()).is_empty());
+}
+
+#[test]
+fn print_only_does_not_advance_the_queue_on_cancellation() {
+    let config = OrderBookExchangeSimulatorConfig { level_queue_cancels: false, ..OrderBookExchangeSimulatorConfig::new(0,0) };
+    let mut simulator = OrderBookExchangeSimulator::new(BYBIT, config);
+    level_changes(&mut simulator, MS, &[(Side::Buy,100.0,5.0),(Side::Sell,101.0,1.0)]);
+    simulator.submit_order(2*MS, GenericOrder::new("bid", Side::Buy,100.0,2.0)).unwrap();
+    simulator.advance_to(2*MS);
+    simulator.poll_events();
+    level_changes(&mut simulator, 3 * MS, &[(Side::Buy, 100.0, 1.0)]);
+    assert_eq!(ahead(&simulator, "bid"), Some(5.0));
+}

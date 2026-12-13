@@ -72,6 +72,7 @@ fn engine() -> StrategyEngine {
 
 fn submit(side: Side, price: f64) -> OrderIntent {
     OrderIntent::SubmitLimit {
+        leg_id: None,
         actor_id: "Quoter:runner".into(),
         instrument: "KURU1.MONUSDC".into(),
         side,

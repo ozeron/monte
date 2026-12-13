@@ -278,6 +278,7 @@ mod tests {
         manager
             .apply_intents(
                 [OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,

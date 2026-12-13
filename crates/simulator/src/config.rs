@@ -93,6 +93,7 @@ pub struct OrderBookExchangeSimulatorConfig {
     /// post-only, the venue refuses a maker order that would meet ours, so the
     /// book shows one there only once ours has left. Trades still fill.
     pub level_book_cross_fills: bool,
+    pub level_queue_cancels: bool,
     /// The fees each fill pays.
     pub fees: FeeBps,
     pub clock: SimulatorClock,
@@ -172,6 +173,7 @@ impl OrderBookExchangeSimulatorConfig {
             fill_delta_vs_md_ms: 0,
             level_cancel_ahead_exponent: DEFAULT_LEVEL_CANCEL_AHEAD_EXPONENT,
             level_book_cross_fills: true,
+            level_queue_cancels: true,
             fees: FeeBps::ZERO,
             clock: SimulatorClock::Receive,
             response_latency_ms: 0,

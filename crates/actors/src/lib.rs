@@ -173,6 +173,7 @@ impl ActorContext<'_> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum OrderIntent {
     SubmitLimit {
+        leg_id: Option<String>,
         actor_id: ActorId,
         instrument: InstrumentId,
         side: Side,
@@ -536,6 +537,7 @@ mod tests {
             intents,
             vec![
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -544,6 +546,7 @@ mod tests {
                     post_only: false,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -630,6 +633,7 @@ mod tests {
             intents,
             vec![
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -638,6 +642,7 @@ mod tests {
                     post_only: false,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -707,6 +712,7 @@ mod tests {
         assert_eq!(
             quoter.on_signal_update(&ctx(100_000.0, StrategyMode::Normal, true, vec![])),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -718,6 +724,7 @@ mod tests {
         assert_eq!(
             quoter.on_signal_update(&ctx(-100_000.0, StrategyMode::Normal, true, vec![])),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -767,6 +774,7 @@ mod tests {
         assert_eq!(
             quoter.on_signal_update(&context),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Sell,
@@ -780,6 +788,7 @@ mod tests {
         assert_eq!(
             quoter.on_signal_update(&context),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -812,6 +821,7 @@ mod tests {
             quoter.on_signal_update(&context),
             vec![
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -820,6 +830,7 @@ mod tests {
                     post_only: false,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -851,6 +862,7 @@ mod tests {
         assert_eq!(
             sample_quoter().on_signal_update(&context),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -948,6 +960,7 @@ mod tests {
         assert_eq!(
             intents,
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -1154,6 +1167,7 @@ mod tests {
                     side: Side::Buy,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -1167,6 +1181,7 @@ mod tests {
                     side: Side::Sell,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Sell,
@@ -1300,6 +1315,7 @@ mod tests {
                     side: Side::Buy,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -1345,6 +1361,7 @@ mod tests {
                     side: Side::Buy,
                 },
                 OrderIntent::SubmitLimit {
+                    leg_id: None,
                     actor_id: ActorId::from("Quoter:q1"),
                     instrument: InstrumentId::from("KURU1.MONUSDC"),
                     side: Side::Buy,
@@ -1476,6 +1493,7 @@ mod tests {
         assert_eq!(
             submit_after_cancel,
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -1571,6 +1589,7 @@ mod tests {
                 vec![old_buy.clone(), resting_order(Side::Sell, 100.02, 1000.0)],
             )),
             vec![OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: ActorId::from("Quoter:q1"),
                 instrument: InstrumentId::from("KURU1.MONUSDC"),
                 side: Side::Buy,
@@ -2127,10 +2146,7 @@ mod tests {
         ));
         assert_eq!(
             intents,
-            vec![
-                cancel_order(&resting_buy),
-                submit_limit(Side::Sell, 200.0),
-            ]
+            vec![cancel_order(&resting_buy), submit_limit(Side::Sell, 200.0),]
         );
     }
 
@@ -2623,6 +2639,7 @@ mod tests {
 
     fn submit_limit_quantity(side: Side, price: f64, quantity: f64) -> OrderIntent {
         OrderIntent::SubmitLimit {
+            leg_id: None,
             actor_id: ActorId::from("Quoter:q1"),
             instrument: InstrumentId::from("KURU1.MONUSDC"),
             side,

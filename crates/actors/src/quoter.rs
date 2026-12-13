@@ -462,6 +462,7 @@ impl Quoter {
             return;
         }
         intents.push(OrderIntent::SubmitLimit {
+            leg_id: None,
             actor_id: self.params.id.clone(),
             instrument: self.params.instrument.clone(),
             side,

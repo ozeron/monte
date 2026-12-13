@@ -1638,7 +1638,11 @@ impl MockApi {
                 } else {
                     body["type"].as_str().unwrap_or_default().to_owned()
                 };
-                *shared_counts.lock().unwrap().entry(route.clone()).or_insert(0) += 1;
+                *shared_counts
+                    .lock()
+                    .unwrap()
+                    .entry(route.clone())
+                    .or_insert(0) += 1;
                 let reply = {
                     let mut replies = shared.lock().unwrap();
                     replies
@@ -2244,6 +2248,7 @@ fn cancelling_unsent_order_at_in_flight_cap_skips_wire_and_updates_order_manager
     let OrderRequest::Submit(req) = manager
         .apply_intents(
             [OrderIntent::SubmitLimit {
+                leg_id: None,
                 actor_id: "a1".into(),
                 instrument: instrument(),
                 side: Side::Buy,
@@ -2577,9 +2582,13 @@ fn dead_man_switch_startup_arm_failure_aborts_startup() {
         json!({"status": "err", "response": "scheduleCancel rejected"}),
     );
     let signer = HyperliquidSigner::new(KEY, true).unwrap();
-    let err = spawn_live_venue_with(live_config(&socket, &api), signer, RecoveryLimits::default())
-        .err()
-        .expect("startup must fail when arming scheduleCancel fails");
+    let err = spawn_live_venue_with(
+        live_config(&socket, &api),
+        signer,
+        RecoveryLimits::default(),
+    )
+    .err()
+    .expect("startup must fail when arming scheduleCancel fails");
     assert!(
         err.message().contains("dead-man switch"),
         "unexpected error: {}",
@@ -2700,7 +2709,8 @@ fn dead_man_switch_refresh_failure_and_rearm_failure_is_fatal() {
             }
         }
     }
-    let err = fatal_err.expect("venue must stop fatally when recovery cannot re-arm scheduleCancel");
+    let err =
+        fatal_err.expect("venue must stop fatally when recovery cannot re-arm scheduleCancel");
     assert!(
         err.message().contains("dead-man switch"),
         "unexpected fatal error: {}",
@@ -2849,9 +2859,12 @@ fn dead_man_switch_fatal_disarms_only_after_clean_sweep() {
         let socket = MockSocket::start();
         let api = MockApi::start();
         let signer = HyperliquidSigner::new(KEY, true).unwrap();
-        let mut venue =
-            spawn_live_venue_with(live_config(&socket, &api), signer, RecoveryLimits::default())
-                .unwrap();
+        let mut venue = spawn_live_venue_with(
+            live_config(&socket, &api),
+            signer,
+            RecoveryLimits::default(),
+        )
+        .unwrap();
         let _armed = api.expect_action("scheduleCancel");
 
         // Trigger a fatal parse error (invalid JSON) on the socket.
@@ -2869,7 +2882,10 @@ fn dead_man_switch_fatal_disarms_only_after_clean_sweep() {
                 disarmed = true;
             }
         }
-        assert!(disarmed, "fatal with clean REST sweep must disarm scheduleCancel");
+        assert!(
+            disarmed,
+            "fatal with clean REST sweep must disarm scheduleCancel"
+        );
     }
 
     // 2. Fatal error with failing REST sweep keeps scheduleCancel armed.
@@ -2877,9 +2893,12 @@ fn dead_man_switch_fatal_disarms_only_after_clean_sweep() {
         let socket = MockSocket::start();
         let api = MockApi::start();
         let signer = HyperliquidSigner::new(KEY, true).unwrap();
-        let mut venue =
-            spawn_live_venue_with(live_config(&socket, &api), signer, RecoveryLimits::default())
-                .unwrap();
+        let mut venue = spawn_live_venue_with(
+            live_config(&socket, &api),
+            signer,
+            RecoveryLimits::default(),
+        )
+        .unwrap();
         let _armed = api.expect_action("scheduleCancel");
         api.reply("openOrders", json!({"error": "rest down"}));
 
@@ -2901,4 +2920,3 @@ fn dead_man_switch_fatal_disarms_only_after_clean_sweep() {
         }
     }
 }
-

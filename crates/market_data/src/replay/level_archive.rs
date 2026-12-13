@@ -18,10 +18,10 @@ use super::continuation::ReplayContinuation;
 use super::segments::Segments;
 use crate::avro_files::{discover_avro_files, ensure_partition_covers_end};
 use crate::level_events::{ArchivedTradeSide, Level, LevelChange, is_print};
+use anyhow::{Context, Result};
 use monte_core::{InstrumentId, Side, Timestamp};
 use monte_engine::{BookSnapshot, MarketDataPacket, MarketDataUpdate};
 use monte_feed::{BookUpdate, FeedBookLevel, MultiLevelBookUpdate, TradeUpdate};
-use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -155,6 +155,7 @@ pub(crate) enum LevelEventKind {
         changes: Vec<LevelChange>,
     },
     Trade {
+        trade_id: Option<String>,
         /// The aggressor side.
         side: Side,
         price: f64,
@@ -171,9 +172,11 @@ impl LevelEvent {
     pub(crate) fn into_updates(self, instrument: InstrumentId) -> Result<Vec<MarketDataUpdate>> {
         let timestamp =
             Timestamp::try_from(self.timestamp_ns).context("market-data timestamp is negative")?;
+        let trade_id = match &self.kind { LevelEventKind::Trade { trade_id, .. } => trade_id.clone(), _ => None };
         let venue_timestamp_ns = self.venue_timestamp_ns;
         let mut updates = self.updates(timestamp, instrument)?;
         super::mark_venue_time(&mut updates, venue_timestamp_ns);
+        for update in &mut updates { update.header.source_message_id = trade_id.clone(); }
         Ok(updates)
     }
 
@@ -245,6 +248,8 @@ enum ArchivedPayload {
         changes: Vec<ArchivedLevelChange>,
     },
     Trade {
+        #[serde(rename = "tradeId", default)]
+        trade_id: Option<String>,
         side: ArchivedSide,
         price: f64,
         size: f64,
@@ -350,11 +355,13 @@ fn event_kind(archive: &LevelArchive, payload: &ArchivedPayload) -> LevelEventKi
                 .collect(),
         },
         ArchivedPayload::Trade {
+            trade_id,
             side,
             price,
             size,
             trade_type,
         } => LevelEventKind::Trade {
+            trade_id: trade_id.clone(),
             side: archive.trade_side.aggressor_side((*side).into()),
             price: *price,
             size: *size,

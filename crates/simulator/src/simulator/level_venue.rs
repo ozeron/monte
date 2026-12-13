@@ -74,6 +74,9 @@ impl OrderBookExchangeSimulator {
     /// Each order of ours reads its level as the book now shows it. A level
     /// the message did not move reads as it did, and moves nothing.
     fn update_level_queues(&mut self, timestamp: Timestamp) {
+        if !self.config.level_queue_cancels {
+            return;
+        }
         let exponent = self.config.level_cancel_ahead_exponent;
         let book_lead_ns = self.level_book.feed().book_lead_ns;
         for order in self.live_orders.values_mut() {
@@ -165,13 +168,32 @@ impl OrderBookExchangeSimulator {
         price: f64,
         quantity: f64,
     ) {
+        self.fill_level_trade_origin(timestamp, timestamp, resting_side, price, quantity);
+    }
+
+    pub(super) fn fill_level_trade_origin(
+        &mut self,
+        timestamp: Timestamp,
+        origin: Timestamp,
+        resting_side: Side,
+        price: f64,
+        quantity: f64,
+    ) {
         // Binance has printed trades with a zero price and size, which say
         // nothing about the book: taking them at face value would clear
         // every level priced better, which is all of one side.
         if !(price > 0.0 && quantity > 0.0) {
             return;
         }
-        let crossed = self.orders_traded_through(resting_side, price);
+        let crossed = self
+            .orders_traded_through(resting_side, price)
+            .into_iter()
+            .filter(|(_, id)| {
+                self.live_orders
+                    .get(id)
+                    .is_some_and(|o| o.accepted_timestamp <= origin)
+            })
+            .collect::<Vec<_>>();
         // The taker took these levels on its way to the price it printed at,
         // as `LevelBook::apply_trade` records for the levels themselves, so
         // nothing real is left ahead of an order of ours on them. This holds
@@ -200,12 +222,14 @@ impl OrderBookExchangeSimulator {
         let key = LevelKey::new(resting_side, price);
         // On a venue whose book can lead its trades, the part of the trade
         // the book already showed is in the levels and queues as a cancel.
-        let shown = self.level_book.take_shown_drop(timestamp, key, quantity);
+        let shown = if self.config.level_queue_cancels { self.level_book.take_shown_drop(timestamp, key, quantity) } else { 0.0 };
         let book_lead_ns = self.level_book.feed().book_lead_ns;
         let mut at_price = self
             .live_orders
             .iter()
-            .filter(|(_, order)| LevelKey::new(order.side, order.price) == key)
+            .filter(|(_, order)| {
+                LevelKey::new(order.side, order.price) == key && order.accepted_timestamp <= origin
+            })
             .map(|(local_order_id, order)| (order.sequence, local_order_id.clone()))
             .collect::<Vec<_>>();
         at_price.sort_by_key(|(sequence, _)| *sequence);

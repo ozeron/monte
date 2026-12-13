@@ -1,4 +1,5 @@
 use super::gas::{Gas, GasSpec, resolve_gas};
+use anyhow::{Context, Result, bail};
 use monte_config::{StrategyConfig, ValidationRegistry};
 use monte_core::fees::{MAX_FEE_BPS, valid_fee_bps};
 use monte_core::{InstrumentId, Timestamp};
@@ -13,7 +14,6 @@ use monte_venues::fees::{
     LIGHTER_PLUS_FEE_BPS, LIGHTER_PREMIUM_FEE_BPS, LIGHTER_STANDARD_FEE_BPS, default_fee_bps,
 };
 use monte_venues::hyperliquid;
-use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -466,6 +466,8 @@ pub(crate) struct SimulatorSpec {
     /// See `OrderBookExchangeSimulatorConfig::level_book_cross_fills`.
     #[serde(default)]
     pub(crate) level_book_cross_fills: Option<bool>,
+    #[serde(default)]
+    pub(crate) level_queue_cancels: Option<bool>,
     /// `"receive"` (the default) or `"venue"`; see
     /// `monte_simulator::SimulatorClock`.
     #[serde(default)]
@@ -996,7 +998,12 @@ mod tests {
     /// Databento sends only the top of the book.
     #[test]
     fn rejects_a_simulator_on_a_venue_it_cannot_queue_on() {
-        for instrument in ["NEWVENUE.MONUSD", "DB.EQUSM.SPY", "CDC.BTCUSD", "CDC.BTCUSDP"] {
+        for instrument in [
+            "NEWVENUE.MONUSD",
+            "DB.EQUSM.SPY",
+            "CDC.BTCUSD",
+            "CDC.BTCUSDP",
+        ] {
             let message = simulation_error(instrument);
             assert!(
                 message.contains(&format!("cannot simulate {instrument}")),
@@ -1204,8 +1211,7 @@ mod tests {
             if let Some(account_type) = account_type {
                 spec_json["account_type"] = serde_json::json!(account_type);
             }
-            let simulated: Vec<SimulatorSpec> =
-                vec![serde_json::from_value(spec_json).unwrap()];
+            let simulated: Vec<SimulatorSpec> = vec![serde_json::from_value(spec_json).unwrap()];
             let fees = resolve_fees(&simulated, &BTreeMap::new()).unwrap();
             assert_eq!(fees[&InstrumentId::from("LIGHTER.BTCUSDCP")], expected);
         }
@@ -1234,9 +1240,12 @@ mod tests {
             "{error:#}"
         );
 
-        let spec = simulation_spec_with("LIGHTER.BTCUSDCP", r#""account_type": "standard""#)
-            .unwrap();
-        assert_eq!(spec.simulators[1].account_type, Some(AccountTypeSpec::Standard));
+        let spec =
+            simulation_spec_with("LIGHTER.BTCUSDCP", r#""account_type": "standard""#).unwrap();
+        assert_eq!(
+            spec.simulators[1].account_type,
+            Some(AccountTypeSpec::Standard)
+        );
         assert_eq!(
             spec.fees[&InstrumentId::from("LIGHTER.BTCUSDCP")],
             LIGHTER_STANDARD_FEE_BPS
@@ -1249,20 +1258,18 @@ mod tests {
             LIGHTER_PLUS_FEE_BPS
         );
 
-        let invalid =
-            serde_json::from_value::<SimulatorSpec>(serde_json::json!({
-                "instrument": "LIGHTER.BTCUSDCP",
-                "account_type": "vip"
-            }))
-            .unwrap_err();
+        let invalid = serde_json::from_value::<SimulatorSpec>(serde_json::json!({
+            "instrument": "LIGHTER.BTCUSDCP",
+            "account_type": "vip"
+        }))
+        .unwrap_err();
         assert!(invalid.to_string().contains("unknown variant"), "{invalid}");
 
-        let unknown_field =
-            serde_json::from_value::<SimulatorSpec>(serde_json::json!({
-                "instrument": "LIGHTER.BTCUSDCP",
-                "lighter_account_type": "standard"
-            }))
-            .unwrap_err();
+        let unknown_field = serde_json::from_value::<SimulatorSpec>(serde_json::json!({
+            "instrument": "LIGHTER.BTCUSDCP",
+            "lighter_account_type": "standard"
+        }))
+        .unwrap_err();
         assert!(
             unknown_field
                 .to_string()
